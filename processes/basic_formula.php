@@ -39,42 +39,12 @@ class PostProcess_basic_formula extends PostProcess_common
           ];
     }
 
-    public function process($processitem): array
+    // Formula as the process reads it
+    public function normalise_formula($formula): string
     {
-        $DEBUG = 0;
-        $result = $this->validate(processitem: $processitem);
-        if (!$result["success"]) return $result;
-
-        $dir = $this->dir;
-        // regular expression to recognize a float or int value
-        // use of ?: not to perturb things in creating useless references
         $Xnbr="(?:[0-9]+\.[0-9]+|[0-9]+)";
-        // regexp for a feed
-        $Xf="f\d+";
-        // regexp for an operator
-        // it is better that users dont use blank instead of * but blank is accepted....
-        $Xop="(?:-|\*|\+|\/)";
-        // regexp for starting a formula with an operator or with nothing
-        $XSop="(?:-|\+|)";
-        // regexp for an arithmetic parameter
         $Xarithmop="(?:-|\+)";
-        // regexp for a basic formula, ie something like f12-f43 or 2.056*f42+f45
-        $Xbf="$XSop(?:$Xnbr$Xop)*$Xf(?:$Xop$Xnbr)*(?:$Xop(?:$Xnbr$Xop)*$Xf(?:$Xop$Xnbr)*)*";
-        // regexp for a scaling parameter
-        $Xscaleop="(?:\*|\/)";
-        $Xscale="$XSop(?:$Xnbr$Xscaleop)*(?:$Xf$Xscaleop)*";
-        $Xscale_right="(?:$Xscaleop$Xnbr)*(?:$Xscaleop$Xf)*";
-        // functions list
-        // brackets must always be the last function in the list
-        $functions=[
-          ["name"=>"max","f"=>"max\(($Xbf),($Xnbr|$Xbf)\)"],
-          ["name"=>"brackets","f"=>"\(($Xbf)\)"],
-        ];
-        $nbf=count(value: $functions);
-        
 
-        //retrieving the formula
-        $formula=$processitem->formula;
         //removing useless brackets
         $pos=0;
         $original=$formula;
@@ -112,22 +82,60 @@ class PostProcess_basic_formula extends PostProcess_common
         while (preg_match(pattern: "/($Xnbr)\(/", subject: $formula, matches: $tab)) {
             $formula=str_replace(search: $tab[0], replace: "$tab[1]*(", subject: $formula);
         }
-        if ($DEBUG==1) {
-          print $formula;
-          print "\n";
-        }
         $formula=str_replace(search: '\\',replace: '',subject: $formula);
         $formula=strtolower(string: $formula);
+        return $formula;
+    }
+
+    // Ids of the feeds the process reads, used for the access check
+    public function feed_ids($formula): array
+    {
+        $formula=$this->normalise_formula(formula: $formula);
+        preg_match_all(pattern: "/f(\d+)/", subject: $formula, matches: $b);
+        return array_values(array_unique(array: $b[1]));
+    }
+
+    public function process($processitem): array
+    {
+        $DEBUG = 0;
+        $result = $this->validate(processitem: $processitem);
+        if (!$result["success"]) return $result;
+
+        $dir = $this->dir;
+        // regular expression to recognize a float or int value
+        // use of ?: not to perturb things in creating useless references
+        $Xnbr="(?:[0-9]+\.[0-9]+|[0-9]+)";
+        // regexp for a feed
+        $Xf="f\d+";
+        // regexp for an operator
+        // it is better that users dont use blank instead of * but blank is accepted....
+        $Xop="(?:-|\*|\+|\/)";
+        // regexp for starting a formula with an operator or with nothing
+        $XSop="(?:-|\+|)";
+        // regexp for an arithmetic parameter
+        $Xarithmop="(?:-|\+)";
+        // regexp for a basic formula, ie something like f12-f43 or 2.056*f42+f45
+        $Xbf="$XSop(?:$Xnbr$Xop)*$Xf(?:$Xop$Xnbr)*(?:$Xop(?:$Xnbr$Xop)*$Xf(?:$Xop$Xnbr)*)*";
+        // regexp for a scaling parameter
+        $Xscaleop="(?:\*|\/)";
+        $Xscale="$XSop(?:$Xnbr$Xscaleop)*(?:$Xf$Xscaleop)*";
+        $Xscale_right="(?:$Xscaleop$Xnbr)*(?:$Xscaleop$Xf)*";
+        // functions list
+        // brackets must always be the last function in the list
+        $functions=[
+          ["name"=>"max","f"=>"max\(($Xbf),($Xnbr|$Xbf)\)"],
+          ["name"=>"brackets","f"=>"\(($Xbf)\)"],
+        ];
+        $nbf=count(value: $functions);
+        
+
+        //retrieving the formula
+        $formula=$this->normalise_formula(formula: $processitem->formula);
         $original=$formula;
 
         //we catch the distinct feed numbers involved in the formula
-        $feed_ids=[];
-        while(preg_match(pattern: "/$Xf/", subject: $formula, matches: $b)){
-            //removing the f...
-            $feed_ids[]=substr(string: $b[0], offset: 1);
-            $formula=str_replace(search: $b[0], replace: "", subject: $formula);
-        }
-        $formula=$original;
+        // same ids as the access check in validate_params
+        $feed_ids=$this->feed_ids(formula: $processitem->formula);
 
         $array= [];
         for ($i=0;$i<$nbf;$i++){

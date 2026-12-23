@@ -24,7 +24,11 @@ while (true) {
     if ($process = $postprocess->pop_process_queue()) {
         print json_encode($process)."\n";
 
-        $result = $process_classes[$process->params->process]->process($process->params);
+        // Processes can be queued before an upgrade or by run, check again
+        $result = $postprocess->validate_params($process->userid, $process->params);
+        if ($result['success']) {
+            $result = $process_classes[$process->params->process]->process($process->params);
+        }
         
         if ($result['success']) {
             print "Success: ".$result['message']."\n";

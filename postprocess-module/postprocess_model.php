@@ -248,6 +248,8 @@ class PostProcess
             return array('success'=>false, 'message'=>"missing process");
 
         $process = $params->process;
+        if (!is_string($process) || !isset($this->processes[$process]))
+            return array('success'=>false, 'message'=>"process does not exist");
 
         foreach ($this->processes[$process]['settings'] as $key => $option) {
             $optional = !empty($option['optional']);
@@ -287,13 +289,12 @@ class PostProcess
             }
 
             if ($option['type'] == "formula") {
-                $formula = $params->$key;
-                // find all feed ids in the formula
-                $feed_ids = array();
-                while (preg_match("/(f\d+)/", $formula, $b)) {
-                    $feed_ids[] = substr($b[0], 1, strlen($b[0]) - 1);
-                    $formula = str_replace($b[0], "", $formula);
-                }
+                if (!is_string($params->$key))
+                    return array('success'=>false, 'message'=>"invalid formula");
+                // Feed ids are read from the formula as the process reads it
+                if (!isset($this->process_classes[$process]) || !method_exists($this->process_classes[$process], 'feed_ids'))
+                    return array('success'=>false, 'message'=>"invalid formula");
+                $feed_ids = $this->process_classes[$process]->feed_ids($params->$key);
                 // check all feed ids exist and belong to the user
                 foreach ($feed_ids as $id) {
                     if (!$this->feed->exist((int)$id))
